@@ -47,6 +47,31 @@ def closeConnection(_conn, _dbFile):
 
     print("++++++++++++++++++++++++++++++++++") 
 
+def menuOption1(_conn):
+    print("Testing Menu Option 1 ")
+
+def menuOption2(_conn):
+    print("Testing Menu Option 2")
+
+def menuOption3(_conn):
+    print("Testing Menu Option 3")
+
+def menuOption4(_conn):
+    print("Testing Menu Option 4")
+
+def menuOption5(_conn):
+    print("Testing Menu Option 5")
+
+def menuOption6(_conn):
+    print("Testing Menu Option 6")
+
+def menuOption7(_conn):
+    print("Testing Menu Option 7")
+
+def menuOption8(_conn):
+    print("Testing Menu Option 8")
+
+
 def mainMenu(_conn):
     while True:
         print("\n==================================")
@@ -63,38 +88,16 @@ def mainMenu(_conn):
 
 def main():
     database = DB_FILE
-
     # create a database connection
     conn = openConnection(database)
-    with conn:
-        create_View1(conn)
-        Q1(conn)
 
-        create_View2(conn)
-        Q2(conn)
+    if conn is None:
+        return
 
-        Q3(conn)
-
-        create_View4(conn)
-        Q4(conn)
-
-        Q5(conn)
-        Q6(conn)
-        Q7(conn)
-        Q8(conn)
-        Q9(conn)
-
-        create_View10(conn)
-        Q10(conn)
-
-        create_View111(conn)
-        create_View112(conn)
-        Q11(conn)
-
-        Q12(conn)
-        Q13(conn)
-        Q14(conn)
-        Q15(conn)
+    if conn is not None:
+        with conn:
+            mainMenu(conn)
+        closeConnection(conn, database)
 
     closeConnection(conn, database)
 
