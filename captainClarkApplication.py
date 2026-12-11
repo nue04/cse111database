@@ -179,6 +179,7 @@ def option2_location_inventory(_conn):
 # ---------------------------------------------------------
 def option3_low_stock_report(_conn):
     print("\n--- Option 3: Low-Stock & Supplier Reorder Report ---")
+    create_LowStockView(_conn)
     try:
         threshold = int(input("Show products with total stock at or below: ").strip())
     except ValueError:
