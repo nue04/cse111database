@@ -707,7 +707,7 @@ def displayMenu():
     print("Captain Clark's Store DBMS Menu")
     print("==================================")
     print("0. Exit")
-    print("1. Search Products by Type & Price Range")
+    print("1. Search Products by Type & Price")
     print("2. View Store Inventory by Section")
     print("3. Low-Stock & Supplier Reorder Report")
     print("4. Register Customer & Create New Order")
