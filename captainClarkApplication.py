@@ -276,17 +276,17 @@ def option4_create_customer_order(_conn):
         print("Database error (check that Customer ID and Employee ID exist):", e)
 
 
-# MENU OPTION 5: Transactional INSERT + UPDATE (Order Item & Stock)
+# MENU OPTION 5: INSERT + UPDATE Transaction(Order Item & Stock)
 # -----------------------------------------------------------------
 def option5_addOrderItem(_conn):
     # Add a product line item to an order, deduct stock, and update totals.
-    print("\n--- Option 5: Add Order Item & Deduct Stock ---")
+    print("\n--- Option 5: Place Customer Order & Deduct Stock ---")
 
-    try: #  Requesting input from user to locate 
-        order_id = int(input("Enter Order ID (from Option 4 or existing): ").strip())
-        product_id = int(input("Enter Product ID to add: ").strip())
-        location_id = int(input("Enter Store Location ID to fulfill from: ").strip())
-        qty = int(input("Enter Quantity: ").strip())
+    try: #  Prompts input from user to the store location fulfilling the item. 
+        orderID = int(input("Enter Order ID (1001-2250) OR from new customer in option 4: ").strip())
+        productID = int(input("Enter Product ID to add (101-250): ").strip())
+        locationID = int(input("Enter Store Location ID to fulfill (tip: uses info from Menu 1 & 2): ").strip())
+        qty = int(input("Quantity: ").strip())
 
         if qty <= 0:
             print("Error: Quantity must be greater than 0.")
@@ -294,85 +294,75 @@ def option5_addOrderItem(_conn):
 
         cur = _conn.cursor()
 
-        # 1. Verifies if order exists and retrieve customerID
-        cur.execute("SELECT custID FROM orders WHERE orderID = ?;", (order_id,))
-        order_row = cur.fetchone()
-        if not order_row:
-            print(f"Error: Order ID {order_id} does not exist.")
+        # orderID: Verifies if order exists and retrieve customerID
+        cur.execute("SELECT custID FROM orders WHERE orderID = ?;", (orderID,))
+        orderRow = cur.fetchone()
+        if not orderRow:
+            print(f"Error: Order ID {orderID} does not exist.")
             return
-        cust_id = order_row[0]
+        custID = orderRow[0]
 
-        # 2. Verifies if product exists and retrieves retail price
-        cur.execute(
-            "SELECT productName, productPrice FROM products WHERE productID = ?;",
-            (product_id,),
-        )
-        prod_row = cur.fetchone()
-        if not prod_row:
-            print(f"Error: Product ID {product_id} does not exist.")
+        # productID: Verifies if product exists and retrieves retail price
+        cur.execute("SELECT productName, productPrice FROM products WHERE productID = ?;", (productID,),)
+
+        productRow = cur.fetchone()
+        if not productRow:
+            print(f"Error: Product ID {productID} does not exist.")
             return
-        prod_name, unit_price = prod_row[0], float(prod_row[1])
-        line_total = round(unit_price * qty, 2)
+        productName, unitPrice = productRow[0], float(productRow[1])
+        total = round(unitPrice * qty, 2)
 
-        # 3. Verify sufficient stock at the chosen store location
-        cur.execute(
-            "SELECT quantityOnHand FROM inventoryStock WHERE productID = ? AND locationID = ?;",
-            (product_id, location_id),
-        )
-        stock_row = cur.fetchone()
-        if not stock_row or stock_row[0] < qty:
-            avail = stock_row[0] if stock_row else 0
+        # productID, locationID: Verify enough stock at chosen store location
+        cur.execute("SELECT quantityOnHand FROM inventoryStock WHERE productID = ? AND locationID = ?;", (productID, locationID),)
+
+        stockRow = cur.fetchone()
+        if not stockRow or stockRow[0] < qty:
+            availability = stockRow[0] if stockRow else 0
             print(
-                f"Error: Insufficient stock for '{prod_name}' at Location {location_id} "
-                f"(Available: {avail}, Requested: {qty})."
+                f"Error: Insufficient stock for '{productName}' at Location {locationID} (Available: {availability}, Requested: {qty})."
             )
             return
 
-        # 4. Insert or increment line item in orderItems. 
-        cur.execute(
-            "SELECT quantity FROM orderItems WHERE orderID = ? AND productID = ?;",
-            (order_id, product_id),
-        )
-        existing_item = cur.fetchone()
-        if existing_item:
+        # orderID, productID: Increment OR Insert line item in orderItems. 
+        cur.execute("SELECT quantity FROM orderItems WHERE orderID = ? AND productID = ?;", (orderID, productID), )
+        
+        existingItem = cur.fetchone()
+        if existingItem:
             cur.execute(
                 """
                 UPDATE orderItems
                 SET quantity = quantity + ?
                 WHERE orderID = ? AND productID = ?;
                 """,
-                (qty, order_id, product_id),
+                (qty, orderID, productID),
             )
         else:
             cur.execute(
                 "INSERT INTO orderItems (orderID, productID, quantity) VALUES (?, ?, ?);",
-                (order_id, product_id, qty),
+                (orderID, productID, qty),
             )
 
-        # 5. Deduct inventoryStock at the fulfillment location
+        # qty, productID, locationID: Deducts inventoryStock at locationID.
         cur.execute(
             """
             UPDATE inventoryStock
             SET quantityOnHand = quantityOnHand - ?
             WHERE productID = ? AND locationID = ?;
             """,
-            (qty, product_id, location_id),
+            (qty, productID, locationID),
         )
 
-        # 6. Update order totalPrice and customer custBalance
+        # total, orderID: Update order totalPrice and customer custBalance
         cur.execute(
-            "UPDATE orders SET totalPrice = ROUND(totalPrice + ?, 2) WHERE orderID = ?;",
-            (line_total, order_id),
+            "UPDATE orders SET totalPrice = ROUND(totalPrice + ?, 2) WHERE orderID = ?;", (total, orderID),
         )
         cur.execute(
-            "UPDATE customers SET custBalance = ROUND(custBalance + ?, 2) WHERE custID = ?;",
-            (line_total, cust_id),
+            "UPDATE customers SET custBalance = ROUND(custBalance + ?, 2) WHERE custID = ?;", (total, custID),
         )
 
         _conn.commit()
         print(
-            f"Success! Added {qty}x '{prod_name}' (${line_total:.2f}) to Order #{order_id}. "
-            f"Stock at Location {location_id} reduced by {qty}."
+            f"Success! Added {qty}x '{productName}' (Total: ${total:.2f}) to Order #{orderID}. Stock at Location {locationID} reduced by {qty}."
         )
 
     except ValueError:
@@ -386,16 +376,16 @@ def option5_addOrderItem(_conn):
 # MENU OPTION 6: Parameterized UPDATE (Restock Store Location)
 # -------------------------------------------------------------
 def option6_restockLocation(_conn):
-    #   Increase quantityOnHand for a product at a specific store location.
+    #   Increase quantityOnHand for a product at a specific store location. Scenarios: New product shipment; return product; 
     print("\n--- Option 6: Restock Store Location ---")
 
     try:
-        product_id = int(input("Enter Product ID to restock: ").strip())
-        location_id = int(input("Enter Store Location ID: ").strip())
-        add_qty = int(input("Enter Quantity to add: ").strip())
+        productID = int(input("Enter Product ID to restock: ").strip())
+        locationID = int(input("Enter Store Location ID: ").strip())
+        addQuantity = int(input("Quantity to add? (Value must be nonnegative): ").strip())
 
-        if add_qty <= 0:
-            print("Error: Restock quantity must be greater than 0.")
+        if addQuantity <= 0:
+            print("Invalid value: Restock quantity must be greater than 0.")
             return
 
         cur = _conn.cursor()
@@ -406,16 +396,12 @@ def option6_restockLocation(_conn):
             UPDATE inventoryStock
             SET quantityOnHand = quantityOnHand + ?
             WHERE productID = ? AND locationID = ?;
-            """,
-            (add_qty, product_id, location_id),
+            """, (addQuantity, productID, locationID),
         )
 
         if cur.rowcount == 0:
             _conn.rollback()
-            print(
-                f"Error: No inventory record found for Product ID {product_id} "
-                f"at Location ID {location_id}."
-            )
+            print(f"Error: No inventory record found for Product ID {productID} at Location ID {locationID}.")
             return
 
         # Find updated stock count for confirmation
@@ -426,16 +412,12 @@ def option6_restockLocation(_conn):
             JOIN products P ON I.productID = P.productID
             JOIN locationsInStore L ON I.locationID = L.locationID
             WHERE I.productID = ? AND I.locationID = ?;
-            """,
-            (product_id, location_id),
+            """, (productID, locationID),
         )
         row = cur.fetchone()
         _conn.commit()
 
-        print(
-            f"Success! Restocked '{row[0]}' at {row[1]} (Aisle {row[2]}). "
-            f"New Quantity On Hand: {row[3]}."
-        )
+        print(f"Success! Restocked '{row[0]}' at {row[1]} (Aisle {row[2]}). New Quantity On Hand: {row[3]}.")
 
     except ValueError:
         _conn.rollback()
@@ -452,43 +434,43 @@ def option7_processReturn(_conn):
     print("\n--- Option 7: Process Return & Restore Stock ---")
 
     try:
-        order_id = int(input("Enter Order ID to return/cancel: ").strip())
-        location_id = int(input("Enter Store Location ID to return items into: ").strip())
+        orderID = int(input("Enter Order ID to return/cancel: ").strip())
+        locationID = int(input("Enter Store Location ID to return items into: ").strip())
 
         cur = _conn.cursor()
 
         # Verify order exists to get customer & totalPrice
         cur.execute(
             "SELECT custID, totalPrice, orderDate FROM orders WHERE orderID = ?;",
-            (order_id,),
+            (orderID,),
         )
-        order_row = cur.fetchone()
-        if not order_row:
-            print(f"Error: Order ID {order_id} does not exist.")
+        orderRow = cur.fetchone()
+        if not orderRow:
+            print(f"Error: Order ID {orderID} does not exist.")
             return
-        cust_id, total_price, order_date = order_row[0], float(order_row[1]), order_row[2]
+        custID, totalPrice, orderDate = orderRow[0], float(orderRow[1]), orderRow[2]
 
         #Verifies return location exists
         cur.execute(
             "SELECT sectionName FROM locationsInStore WHERE locationID = ?;",
-            (location_id,),
+            (locationID,),
         )
         locationRow = cur.fetchone()
         if not locationRow:
-            print(f"Error: Store Location ID {location_id} does not exist.")
+            print(f"Error: Store Location ID {locationID} does not exist.")
             return
 
         # Select all line items in the order
         cur.execute(
             "SELECT productID, quantity FROM orderItems WHERE orderID = ?;",
-            (order_id,),
+            (orderID,),
         )
         items = cur.fetchall()
 
         confirm = (
             input(
-                f"Confirm return of Order #{order_id} ({len(items)} line item(s), "
-                f"${total_price:.2f} on {order_date}) to Location {location_id}? (y/n): "
+                f"Confirm return of Order #{orderID} ({len(items)} line item(s), "
+                f"${totalPrice:.2f} on {orderDate}) to Location {locationID}? (y/n): "
             )
             .strip()
             .lower()
@@ -505,7 +487,7 @@ def option7_processReturn(_conn):
                 SET quantityOnHand = quantityOnHand + ?
                 WHERE productID = ? AND locationID = ?;
                 """,
-                (qty, prod_id, location_id),
+                (qty, prod_id, locationID),
             )
             if cur.rowcount == 0:
                 cur.execute(
@@ -513,7 +495,7 @@ def option7_processReturn(_conn):
                     INSERT INTO inventoryStock (productID, locationID, quantityOnHand)
                     VALUES (?, ?, ?);
                     """,
-                    (prod_id, location_id, qty),
+                    (prod_id, locationID, qty),
                 )
 
         # Update and deduct returned total from customer balance.
@@ -523,16 +505,16 @@ def option7_processReturn(_conn):
             SET custBalance = ROUND(MAX(0.00, custBalance - ?), 2)
             WHERE custID = ?;
             """,
-            (total_price, cust_id),
+            (totalPrice, custID),
         )
 
         # Delete the order (ON DELETE CASCADE removes its orderItems rows)
-        cur.execute("DELETE FROM orders WHERE orderID = ?;", (order_id,))
+        cur.execute("DELETE FROM orders WHERE orderID = ?;", (orderID,))
 
         _conn.commit()
         print(
-            f"Success! Returned Order #{order_id}, restored {len(items)} item(s) to "
-            f"Location {location_id} ({locationRow[0]}), and updated Customer #{cust_id} balance."
+            f"Success! Returned Order #{orderID}, restored {len(items)} item(s) to "
+            f"Location {locationID} ({locationRow[0]}), and updated Customer #{custID} balance."
         )
 
     except ValueError:
@@ -546,7 +528,7 @@ def option7_processReturn(_conn):
 
 # MENU OPTION 8: Update Product Price & Margin Audit (TRIGGERS)
 # --------------------------------------------------------------
-def setupPriceTriggers(_conn):
+def priceTriggers(_conn):
     #   Create priceLog table and price-guard/audit triggers if not already present.
     sql = """
     CREATE TABLE IF NOT EXISTS priceLog (
@@ -610,20 +592,20 @@ def option8_priceUpdateAndAudit(_conn):
     print("\n--- Option 8: Update Product Price & Margin Audit (Triggers) ---")
 
     try:
-        setupPriceTriggers(_conn)
+        priceTriggers(_conn)
     except Error as e:
-        print("Failed to initialize price audit triggers:", e)
+        print("Failed to create price triggers:", e)
         return
 
     try:
-        product_id = int(input("Enter Product ID to update (e.g., 110): ").strip())
+        productID = int(input("Enter Product ID to update (e.g., 110): ").strip())
     except ValueError:
         print("Invalid Product ID. Please enter an integer.")
         return
 
     try:
         cur = _conn.cursor()
-        # Show current retail price and minimum wholesale cost before updating
+        # Show current retail price and minimum wholesale cost before updating.
         cur.execute(
             """
             SELECT P.productName, P.productPrice,
@@ -632,35 +614,34 @@ def option8_priceUpdateAndAudit(_conn):
                     WHERE S.productID = P.productID) AS minWholesale
             FROM products P
             WHERE P.productID = ?;
-            """,
-            (product_id,),
+            """, (productID,),
         )
-        prod_row = cur.fetchone()
-        if not prod_row:
-            print(f"No product found with Product ID {product_id}.")
+        productRow = cur.fetchone()
+        if not productRow:
+            print(f"No product found with Product ID {productID}.")
             return
 
-        prod_name, current_price, min_wholesale = prod_row
-        wholesale_str = f"${min_wholesale:.2f}" if min_wholesale is not None else "N/A"
-        print(f"Product: {prod_name}")
-        print(f"Current Retail Price: ${current_price:.2f} | Min Wholesale Cost: {wholesale_str}")
+        productName, current_price, minWholesale = productRow
+        wholesaleStr = f"${minWholesale:.2f}" if minWholesale is not None else "N/A"
+        print(f"Product: {productName}")
+        print(f"Current Retail Price: ${current_price:.2f} | Min Wholesale Cost: {wholesaleStr}")
 
         try:
-            new_price = float(input("Enter New Retail Price ($): ").strip())
+            newPrice = float(input("Enter New Retail Price ($): ").strip())
         except ValueError:
             print("Invalid price. Please enter a numeric value.")
             return
 
-        if new_price < 0:
+        if newPrice < 0:
             print("Price cannot be negative.")
             return
 
         cur.execute(
             "UPDATE products SET productPrice = ? WHERE productID = ?;",
-            (new_price, product_id),
+            (newPrice, productID),
         )
         _conn.commit()
-        print(f"\nSuccess; Updated '{prod_name}' to ${new_price:.2f}.")
+        print(f"\nSuccess; Updated '{productName}' to ${newPrice:.2f}.")
 
     except Error as e:
         _conn.rollback()
@@ -692,11 +673,11 @@ def option8_priceUpdateAndAudit(_conn):
         if not logs:
             print("No price changes logged yet.")
         for row in logs:
-            log_id, pid, pname, old_p, new_p, diff, pct, profit, _ = row
+            logID, pid, pname, logOldPrice, logNewPrice, diff, pct, profit, _ = row
             change_type = "Discount" if diff < 0 else "Markup"
             print(
-                f"{log_id:<6} | {pid:<6} | {pname[:28]:<28} | ${old_p:>7.2f} | "
-                f"${new_p:>7.2f} | ${diff:>7.2f} | {pct:>7.2f}% | {change_type:<8} | ${profit:>7.2f}"
+                f"{logID:<6} | {pid:<6} | {pname[:28]:<28} | ${logOldPrice:>7.2f} | "
+                f"${logNewPrice:>7.2f} | ${diff:>7.2f} | {pct:>7.2f}% | {change_type:<8} | ${profit:>7.2f}"
             )
     except Error as e:
         print("Database error reading priceLog:", e)
