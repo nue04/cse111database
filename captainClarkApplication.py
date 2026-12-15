@@ -543,8 +543,9 @@ def priceTriggers(_conn):
     );
 
     --BEFORE UPDATE trigger: block retail prices below min wholesale cost
-    CREATE TRIGGER IF NOT EXISTS trg_PreventBelowWholesale
-    AFTER UPDATE OF productPrice ON products
+    DROP TRIGGER IF EXISTS trg_PreventBelowWholesale;
+    CREATE TRIGGER trg_PreventBelowWholesale
+    BEFORE UPDATE OF productPrice ON products
     FOR EACH ROW
     WHEN NEW.productPrice < (
         SELECT MIN(S.wholesaleCost)
@@ -552,11 +553,10 @@ def priceTriggers(_conn):
         WHERE S.productID = NEW.productID
     )
     BEGIN
-        UPDATE products
-        SET productPrice = OLD.productPrice WHERE productID = NEW.productID;
+        SELECT RAISE(ABORT, 'New retail price cannot be below minimum wholesale cost.');
     END;
 
-    --AFTER trigger UPDATE: log price changes.
+    --AFTER UPDATE trigger: log price changes.
     CREATE TRIGGER IF NOT EXISTS trg_LogProductPriceChange
     AFTER UPDATE OF productPrice ON products
     FOR EACH ROW
